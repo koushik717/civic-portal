@@ -1,0 +1,81 @@
+version: "3.9"
+
+services:
+  db:
+    image: mysql:8.0
+    restart: always
+    environment:
+      MYSQL_DATABASE: civic_portal
+      MYSQL_USER: wp_user
+      MYSQL_PASSWORD: wp_password
+      MYSQL_ROOT_PASSWORD: root_password
+    volumes:
+      - db_data:/var/lib/mysql
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 10s
+      retries: 10
+
+  wordpress:
+    image: wordpress:6.5-php8.2-apache
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_NAME: civic_portal
+      WORDPRESS_DB_USER: wp_user
+      WORDPRESS_DB_PASSWORD: wp_password
+      WORDPRESS_TABLE_PREFIX: wp_
+      WORDPRESS_DEBUG: "1"
+    volumes:
+      - wp_data:/var/www/html
+      - ./plugins/civic-departments:/var/www/html/wp-content/plugins/civic-departments
+      - ./themes/civic-headless:/var/www/html/wp-content/themes/civic-headless
+      - ./data/uploads:/var/www/html/wp-content/uploads
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  wpcli:
+    image: wordpress:cli-php8.2
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+      wordpress:
+        condition: service_started
+    volumes:
+      - wp_data:/var/www/html
+      - ./plugins/civic-departments:/var/www/html/wp-content/plugins/civic-departments
+      - ./themes/civic-headless:/var/www/html/wp-content/themes/civic-headless
+      - ./data:/data
+      - ./setup.sh:/setup.sh
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_NAME: civic_portal
+      WORDPRESS_DB_USER: wp_user
+      WORDPRESS_DB_PASSWORD: wp_password
+    user: "33:33"
+    entrypoint: /bin/sh
+    command: /setup.sh
+
+  phpmyadmin:
+    image: phpmyadmin:5
+    restart: always
+    depends_on:
+      - db
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: db
+      PMA_USER: root
+      PMA_PASSWORD: root_password
+
+volumes:
+  db_data:
+  wp_data:
